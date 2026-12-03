@@ -2,7 +2,7 @@
 
 [**简体中文**](README.md) · [English](README.en.md)
 
-![version](https://img.shields.io/badge/version-1.1.1-blue)
+![version](https://img.shields.io/badge/version-1.2.0-blue)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![dsh](https://img.shields.io/badge/DSH-%E2%89%A50.2.0--rc.2-6f42c1)
 
@@ -22,6 +22,8 @@
 - **全局人设**：设定 AI 的身份与语气（可选，与提示词独立开关）
 - **中文回答思考**：内置一键预设（「请用中文进行思考回答」），不必手打
 - **最终生效内容**：面板底部实时预览真正会注入的文本，所见即所得
+- **模板库**：把常用提示词存成模板，一键套用；最多 12 条，支持导出 / 导入 JSON
+- **更新提示**：面板顶部比对 GitHub 最新 Release，有新版本时显示 `vX.Y.Z 可用`（检查失败静默，不影响使用）
 - 面板里可随时关闭任一开关，改完立即生效，不需要重启
 
 ## 安装
@@ -58,6 +60,7 @@ dsh plugin --profile web add link:/path/to/dsh-global-prompt
 | 中文回答思考 | 内置预设，等价于“请用中文进行思考回答” |
 | 全局人设 | 自定义 AI 的身份与语气 |
 | 全局提示词 | 附加要求，例如输出格式、语言、禁忌 |
+| 模板库 | 保存 / 套用 / 导入导出常用提示词 |
 
 限制：整体 4000 字、单段 2000 字，避免把上下文挤爆。
 

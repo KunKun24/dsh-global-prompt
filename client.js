@@ -71,6 +71,72 @@ window.__ModuleLoader__.load({
       color: 'inherit', fontFamily: 'inherit', outline: 'none',
     };
 
+
+    function cmpVersion(a, b) {
+      const pa = String(a || '').replace(/^v/, '').split('.').map((x) => Number(x) || 0);
+      const pb = String(b || '').replace(/^v/, '').split('.').map((x) => Number(x) || 0);
+      for (let i = 0; i < 3; i += 1) {
+        const d = (pa[i] || 0) - (pb[i] || 0);
+        if (d) return d > 0 ? 1 : -1;
+      }
+      return 0;
+    }
+
+    /**
+     * 检查 GitHub 最新 Release。任何失败（离线、限流、404、CORS）都静默降级：
+     * 不渲染任何东西、不弹错、不阻塞面板加载。
+     */
+    function UpdateBadge({ repo, current }) {
+      const [latest, setLatest] = useState('');
+      useEffect(() => {
+        let alive = true;
+        const key = 'dsh-update:' + repo;
+        (async () => {
+          try {
+            const cached = JSON.parse(localStorage.getItem(key) || 'null');
+            if (cached && Date.now() - cached.at < 6 * 3600 * 1000) {
+              if (alive && cached.latest) setLatest(cached.latest);
+              return;
+            }
+            const r = await fetch('https://api.github.com/repos/' + repo + '/releases/latest', {
+              headers: { accept: 'application/vnd.github+json' },
+            });
+            if (!r.ok) return;
+            const d = await r.json();
+            const tag = String((d && d.tag_name) || '').replace(/^v/, '');
+            if (!tag) return;
+            try { localStorage.setItem(key, JSON.stringify({ at: Date.now(), latest: tag })); } catch (e) {}
+            if (alive) setLatest(tag);
+          } catch (e) { /* 静默：更新检查失败不影响使用 */ }
+        })();
+        return () => { alive = false; };
+      }, [repo]);
+      if (!latest || !current || cmpVersion(latest, current) <= 0) return null;
+      return h('a', {
+        href: 'https://github.com/' + repo + '/releases/latest',
+        target: '_blank',
+        rel: 'noopener noreferrer',
+        title: '有新版本：打开 Release 页，下载 tgz 后在插件页重装即可',
+        style: {
+          fontSize: 12, padding: '2px 8px', borderRadius: 999, textDecoration: 'none',
+          color: '#1a7f37', background: 'rgba(46,160,67,.12)', border: '1px solid rgba(46,160,67,.3)',
+        },
+      }, 'v' + latest + ' 可用');
+    }
+
+    const miniBtn = {
+      padding: '4px 10px', fontSize: 12, borderRadius: 8, cursor: 'pointer',
+      border: '1px solid ' + LINE, background: 'transparent', color: 'inherit',
+      fontFamily: 'inherit',
+    };
+
+    const inputStyle = {
+      boxSizing: 'border-box', padding: '6px 10px', fontSize: 12.5, lineHeight: 1.5,
+      borderRadius: 8, border: '1px solid ' + LINE,
+      background: 'var(--dsw-alias-bg-primary, rgba(0,0,0,.15))',
+      color: 'inherit', fontFamily: 'inherit', outline: 'none',
+    };
+
     /** 「觉得好用点个 Star」：所有插件设置页统一的仓库入口。 */
     function RepoInvite() {
       return h('div', {
@@ -95,6 +161,8 @@ window.__ModuleLoader__.load({
       const [state, setState] = useState(null);
       const [preview, setPreview] = useState('');
       const [preset, setPreset] = useState('');
+      const [version, setVersion] = useState('');
+      const [presetName, setPresetName] = useState('');
       const [status, setStatus] = useState('');
       const timer = useRef(null);
 
@@ -106,6 +174,7 @@ window.__ModuleLoader__.load({
             setState(d.state);
             setPreview(d.preview || '');
             setPreset(d.preset || '');
+            setVersion(d.version || '');
           }
         } catch (e) {
           setStatus('读取失败');
@@ -141,13 +210,72 @@ window.__ModuleLoader__.load({
       const stateRef = useRef(state);
       useEffect(() => { stateRef.current = state; }, [state]);
 
+      const savePreset = useCallback(() => {
+        const text = (state && state.prompt ? state.prompt : '').trim();
+        if (!text) return;
+        const list = (state.presets || []).slice(0, 11);
+        const item = { id: Date.now().toString(36), name: presetName.trim() || '未命名模板', text };
+        setPresetName('');
+        save({ presets: [item, ...list] });
+      }, [state, presetName, save]);
+
+      const applyPreset = useCallback((item) => {
+        const base = (state && state.prompt ? state.prompt : '').trim();
+        const joined = base ? base + '\n\n' + item.text : item.text;
+        save({ promptEnabled: true, prompt: joined });
+        setStatus('已套用模板');
+        setTimeout(() => setStatus(''), 1500);
+      }, [state, save]);
+
+      const removePreset = useCallback((id) => {
+        save({ presets: (state.presets || []).filter((x) => x.id !== id) });
+      }, [state, save]);
+
+      const exportPresets = useCallback(() => {
+        try {
+          const blob = new Blob([JSON.stringify({ presets: state.presets || [] }, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'global-prompt-presets.json';
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 2000);
+        } catch (e) { setStatus('导出失败'); }
+      }, [state]);
+
+      const importPresets = useCallback(async (event) => {
+        const file = event.target.files && event.target.files[0];
+        event.target.value = '';
+        if (!file) return;
+        try {
+          const data = JSON.parse(await file.text());
+          const incoming = Array.isArray(data) ? data : (data && data.presets) || [];
+          const seen = new Set((state.presets || []).map((x) => x.id));
+          const merged = (state.presets || []).slice();
+          for (const item of incoming) {
+            if (!item || typeof item.text !== 'string' || !item.text.trim()) continue;
+            const id = String(item.id || '').slice(0, 40) || ('imp' + Math.random().toString(36).slice(2, 8));
+            if (seen.has(id)) continue;
+            seen.add(id);
+            merged.push({ id, name: String(item.name || '导入的模板').slice(0, 40), text: item.text.slice(0, 2000) });
+            if (merged.length >= 12) break;
+          }
+          save({ presets: merged });
+          setStatus('已导入 ' + (merged.length - (state.presets || []).length) + ' 条模板');
+          setTimeout(() => setStatus(''), 2000);
+        } catch (e) { setStatus('导入失败：不是合法的 JSON'); }
+      }, [state, save]);
+
       if (!state) {
         return h('div', { style: { padding: 32, color: MUTED, fontSize: 13 } }, '加载中…');
       }
 
       return h('div', { style: { padding: '20px 22px', maxWidth: 760, margin: '0 auto' } },
         h('div', { style: { marginBottom: 18 } },
-          h('div', { style: { fontSize: 17, fontWeight: 600, marginBottom: 4 } }, '全局提示词'),
+          h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 } },
+            h('div', { style: { fontSize: 17, fontWeight: 600 } }, '全局提示词'),
+            h(UpdateBadge, { repo: 'KunKun24/dsh-global-prompt', current: version })
+          ),
           h('div', { style: { fontSize: 12.5, color: MUTED, lineHeight: 1.6 } },
             '以下设置对你本人的所有对话生效，不会影响其他成员。')
         ),
@@ -187,6 +315,63 @@ window.__ModuleLoader__.load({
             onChange: (e) => setState((p) => ({ ...p, prompt: e.target.value })),
             onBlur: (e) => save({ prompt: e.target.value }),
           })
+        ),
+
+        h('div', {
+          style: {
+            marginTop: 16, padding: '14px 16px', borderRadius: 12,
+            border: '1px solid ' + LINE, background: 'var(--dsw-alias-bg-secondary, transparent)',
+          },
+        },
+          h('div', { style: { display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 } },
+            h('div', { style: { flex: 1 } },
+              h('div', { style: { fontSize: 14, fontWeight: 500 } }, '模板库'),
+              h('div', { style: { fontSize: 12, color: MUTED, marginTop: 3, lineHeight: 1.5 } },
+                '把常用的提示词存成模板，之后一键套用；也可以导出成 JSON 备份或分享。')
+            ),
+            h('button', {
+              type: 'button',
+              onClick: exportPresets,
+              style: { ...miniBtn },
+            }, '导出'),
+            h('label', { style: { ...miniBtn, cursor: 'pointer', display: 'inline-block' } },
+              '导入',
+              h('input', {
+                type: 'file', accept: 'application/json,.json',
+                style: { display: 'none' },
+                onChange: importPresets,
+              })
+            )
+          ),
+          h('div', { style: { display: 'flex', gap: 8, marginTop: 10 } },
+            h('input', {
+              value: presetName,
+              placeholder: '模板名，例如「代码审查」',
+              onChange: (e) => setPresetName(e.target.value),
+              style: { ...inputStyle, flex: 1 },
+            }),
+            h('button', {
+              type: 'button',
+              onClick: savePreset,
+              disabled: !state.prompt.trim(),
+              style: { ...miniBtn, opacity: state.prompt.trim() ? 1 : 0.5 },
+            }, '存为模板')
+          ),
+          (state.presets && state.presets.length)
+            ? h('div', { style: { marginTop: 10, display: 'flex', flexDirection: 'column', gap: 6 } },
+                state.presets.map((item) => h('div', {
+                  key: item.id,
+                  style: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5 },
+                },
+                  h('div', { style: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
+                    h('span', { style: { fontWeight: 500 } }, item.name),
+                    h('span', { style: { color: MUTED } }, ' · ' + item.text.slice(0, 48) + (item.text.length > 48 ? '…' : ''))
+                  ),
+                  h('button', { type: 'button', onClick: () => applyPreset(item), style: miniBtn }, '套用'),
+                  h('button', { type: 'button', onClick: () => removePreset(item.id), style: miniBtn }, '删除')
+                ))
+              )
+            : h('div', { style: { marginTop: 10, fontSize: 12, color: MUTED } }, '还没有模板。先在「全局提示词」里写好，再存成模板。')
         ),
 
         h('div', {

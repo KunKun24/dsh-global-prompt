@@ -39,12 +39,35 @@ function rememberScope(scope) {
 
 const CLIP_SUFFIX = '\n…（已截断）';
 
+/** 插件自身版本，供设置面板的「检查更新」比对。 */
+const VERSION = (() => {
+  try {
+    return JSON.parse(fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version || '';
+  } catch { return ''; }
+})();
+
 function clip(text, limit) {
   if (typeof text !== 'string') return '';
   if (text.length <= limit) return text;
   return text.slice(0, Math.max(0, limit - CLIP_SUFFIX.length)) + CLIP_SUFFIX;
 }
-const EMPTY = { presetZh: false, personaEnabled: false, persona: '', promptEnabled: false, prompt: '' };
+const MAX_PRESETS = 12;
+const EMPTY = { presetZh: false, personaEnabled: false, persona: '', promptEnabled: false, prompt: '', presets: [] };
+
+/** 模板：{ id, name, text }，数量与单条长度都限死，避免状态文件被撑爆。 */
+function normalizePresets(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const item of raw.slice(0, MAX_PRESETS)) {
+    if (!item || typeof item !== 'object') continue;
+    const id = typeof item.id === 'string' && item.id ? item.id.slice(0, 40) : '';
+    const name = typeof item.name === 'string' ? item.name.trim().slice(0, 40) : '';
+    const text = typeof item.text === 'string' ? item.text.slice(0, MAX_PART_CHARS) : '';
+    if (!id || !text) continue;
+    out.push({ id, name: name || '未命名模板', text });
+  }
+  return out;
+}
 
 function stateFile() {
   const home = process.env.DSH_HOME || path.join(os.homedir(), '.dsh');
@@ -60,6 +83,7 @@ function readState() {
       persona: typeof v.persona === 'string' ? v.persona : '',
       promptEnabled: v.promptEnabled === true,
       prompt: typeof v.prompt === 'string' ? v.prompt : '',
+      presets: normalizePresets(v.presets),
     };
   } catch {
     return { ...EMPTY };
@@ -124,7 +148,7 @@ export function apply(ctx) {
       fetch: async (request) => {
         if (request.method === 'GET') {
           const s = readState();
-          return json({ ok: true, state: s, preview: composePrompt(s), preset: PRESET_ZH });
+          return json({ ok: true, state: s, preview: composePrompt(s), preset: PRESET_ZH, version: VERSION });
         }
         let body = {};
         try { body = await request.json(); } catch { body = {}; }
@@ -134,8 +158,9 @@ export function apply(ctx) {
         if (body.persona !== undefined) patch.persona = String(body.persona);
         if (body.promptEnabled !== undefined) patch.promptEnabled = !!body.promptEnabled;
         if (body.prompt !== undefined) patch.prompt = String(body.prompt);
+        if (body.presets !== undefined) patch.presets = normalizePresets(body.presets);
         const next = writeState(patch);
-        return json({ ok: true, state: next, preview: composePrompt(next), preset: PRESET_ZH });
+        return json({ ok: true, state: next, preview: composePrompt(next), preset: PRESET_ZH, version: VERSION });
       },
     }),
   );

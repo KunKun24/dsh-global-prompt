@@ -2,7 +2,7 @@
 
 [**简体中文**](README.md) · [English](README.en.md)
 
-![version](https://img.shields.io/badge/version-1.1.1-blue)
+![version](https://img.shields.io/badge/version-1.2.0-blue)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![dsh](https://img.shields.io/badge/DSH-%E2%89%A50.2.0--rc.2-6f42c1)
 
@@ -22,6 +22,8 @@ Keeps "things the model should always know" in one place: tone, output format, h
 - **Global persona**: identity and tone for the assistant, toggled independently
 - **Chinese reasoning preset**: one-click "请用中文进行思考回答"
 - **Effective content preview**: shows exactly what will be injected
+- **Preset library**: save the current prompt as a template, apply it in one click; up to 12 entries with JSON export / import
+- **Update badge**: compares against the latest GitHub Release and shows `vX.Y.Z available` (silent when the check fails)
 - Toggle anything off instantly; changes apply without a restart
 
 ## Installation
@@ -58,6 +60,7 @@ Reload the page; a "全局提示词" entry appears in the sidebar.
 | Chinese reasoning preset | Built-in "please reason in Chinese" |
 | Global persona | Custom identity and tone |
 | Global prompt | Extra requirements such as format, language, taboos |
+| Preset library | Save / apply / import / export reusable prompts |
 
 Limits: 4000 characters total, 2000 per field, so the context window is not squeezed.
 
