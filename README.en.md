@@ -8,7 +8,7 @@
 
 Write your standing instructions once — every new conversation picks them up automatically.
 
-![Open the global prompt panel from the sidebar and toggle a switch](assets/demo.gif)
+![全局提示词面板演示](assets/demo-1.2.0.gif)
 
 > A DeepSeek Harness (DSH) plugin for DSH 0.2.0-rc.2 or newer (tested across 0.2.0-rc.2 → 0.2.3).
 
