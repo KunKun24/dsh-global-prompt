@@ -304,13 +304,13 @@ window.__ModuleLoader__.load({
 
         h(Row, {
           title: '全局提示词',
-          desc: '附加的通用要求，例如输出格式、语言、禁忌',
+          desc: '附加的通用要求，例如输出格式、语言、禁忌；支持 {{date}} {{time}} {{weekday}} {{cwd}} 变量',
           checked: state.promptEnabled,
           onChange: (v) => save({ promptEnabled: v }),
         },
           h('textarea', {
             value: state.prompt,
-            placeholder: '例如：回答末尾附上一句总结；不要使用 emoji。',
+            placeholder: '例如：今天是 {{date}}，回答末尾附上一句总结；不要使用 emoji。',
             style: areaStyle,
             onChange: (e) => setState((p) => ({ ...p, prompt: e.target.value })),
             onBlur: (e) => save({ prompt: e.target.value }),

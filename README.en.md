@@ -2,7 +2,7 @@
 
 [**简体中文**](README.md) · [English](README.en.md)
 
-![version](https://img.shields.io/badge/version-1.2.0-blue)
+![version](https://img.shields.io/badge/version-1.3.0-blue)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![dsh](https://img.shields.io/badge/DSH-%E2%89%A50.2.0--rc.2-6f42c1)
 [![downloads](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/KunKun24/dsh-plugin-stats/main/badges/dsh-global-prompt.json)](https://github.com/KunKun24/dsh-plugin-stats)
@@ -24,6 +24,7 @@ Keeps "things the model should always know" in one place: tone, output format, h
 - **Chinese reasoning preset**: one-click "请用中文进行思考回答"
 - **Effective content preview**: shows exactly what will be injected
 - **Preset library**: save the current prompt as a template, apply it in one click; up to 12 entries with JSON export / import
+- **Template variables**: `{{date}}`, `{{time}}`, `{{weekday}}`, `{{cwd}}` expand to today's date, time, weekday and the session's working directory at injection time
 - **Update badge**: compares against the latest GitHub Release and shows `vX.Y.Z available` (silent when the check fails)
 - Toggle anything off instantly; changes apply without a restart
 

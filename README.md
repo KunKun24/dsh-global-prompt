@@ -2,7 +2,7 @@
 
 [**简体中文**](README.md) · [English](README.en.md)
 
-![version](https://img.shields.io/badge/version-1.2.0-blue)
+![version](https://img.shields.io/badge/version-1.3.0-blue)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![dsh](https://img.shields.io/badge/DSH-%E2%89%A50.2.0--rc.2-6f42c1)
 [![downloads](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/KunKun24/dsh-plugin-stats/main/badges/dsh-global-prompt.json)](https://github.com/KunKun24/dsh-plugin-stats)
@@ -24,6 +24,7 @@
 - **中文回答思考**：内置一键预设（「请用中文进行思考回答」），不必手打
 - **最终生效内容**：面板底部实时预览真正会注入的文本，所见即所得
 - **模板库**：把常用提示词存成模板，一键套用；最多 12 条，支持导出 / 导入 JSON
+- **模板变量**：`{{date}}`、`{{time}}`、`{{weekday}}`、`{{cwd}}` 在注入时替换成当天日期、时间、星期与会话目录
 - **更新提示**：面板顶部比对 GitHub 最新 Release，有新版本时显示 `vX.Y.Z 可用`（检查失败静默，不影响使用）
 - 面板里可随时关闭任一开关，改完立即生效，不需要重启
 

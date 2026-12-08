@@ -98,14 +98,42 @@ function writeState(patch) {
   return next;
 }
 
-export function composePrompt(s) {
+const VARIABLE_ALIASES = {
+  日期: 'date', 时间: 'time', 星期: 'weekday', 目录: 'cwd', 模型: 'model',
+};
+
+function formatDate(now) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+function substituteVariables(text, context) {
+  if (!text || text.indexOf('{{') === -1) return text;
+  const now = new Date();
+  const scope = (context && context.scope) || {};
+  const values = {
+    date: formatDate(now),
+    time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
+    weekday: new Intl.DateTimeFormat('zh-CN', { weekday: 'long' }).format(now),
+    cwd: typeof scope.cwd === 'string' ? scope.cwd : (() => { try { return process.cwd(); } catch { return ''; } })(),
+    model: typeof scope.model === 'string' ? scope.model : '',
+  };
+  return text.replace(/\{\{\s*([^{}]{1,24}?)\s*\}\}/g, (whole, raw) => {
+    const key = VARIABLE_ALIASES[raw] || raw;
+    return Object.prototype.hasOwnProperty.call(values, key) && values[key] !== ''
+      ? String(values[key])
+      : whole;
+  });
+}
+
+export function composePrompt(s, context) {
   const parts = [];
   if (s.presetZh) parts.push(PRESET_ZH);
   if (s.personaEnabled && s.persona.trim()) {
-    parts.push('【全局人设】\n' + clip(s.persona.trim(), MAX_PART_CHARS));
+    parts.push('【全局人设】\n' + clip(substituteVariables(s.persona.trim(), context), MAX_PART_CHARS));
   }
   if (s.promptEnabled && s.prompt.trim()) {
-    parts.push('【全局提示词】\n' + clip(s.prompt.trim(), MAX_PART_CHARS));
+    parts.push('【全局提示词】\n' + clip(substituteVariables(s.prompt.trim(), context), MAX_PART_CHARS));
   }
   const joined = parts.join('\n\n');
   return clip(joined, MAX_TOTAL_CHARS);
@@ -128,7 +156,7 @@ export function apply(ctx) {
         // 只在会话首次组装时注入；后续轮次返回空串，避免累积超限
         const times = rememberScope(context && context.scope);
         if (times > 1) return '';
-        return composePrompt(readState());
+        return composePrompt(readState(), context);
       },
     }),
   );
@@ -148,7 +176,7 @@ export function apply(ctx) {
       fetch: async (request) => {
         if (request.method === 'GET') {
           const s = readState();
-          return json({ ok: true, state: s, preview: composePrompt(s), preset: PRESET_ZH, version: VERSION });
+          return json({ ok: true, state: s, preview: composePrompt(s, {}), preset: PRESET_ZH, version: VERSION });
         }
         let body = {};
         try { body = await request.json(); } catch { body = {}; }
@@ -160,7 +188,7 @@ export function apply(ctx) {
         if (body.prompt !== undefined) patch.prompt = String(body.prompt);
         if (body.presets !== undefined) patch.presets = normalizePresets(body.presets);
         const next = writeState(patch);
-        return json({ ok: true, state: next, preview: composePrompt(next), preset: PRESET_ZH, version: VERSION });
+        return json({ ok: true, state: next, preview: composePrompt(next, {}), preset: PRESET_ZH, version: VERSION });
       },
     }),
   );
