@@ -162,6 +162,7 @@ window.__ModuleLoader__.load({
       const [preview, setPreview] = useState('');
       const [preset, setPreset] = useState('');
       const [version, setVersion] = useState('');
+      const [scope, setScope] = useState({ cwd: '', sessionId: '' });
       const [presetName, setPresetName] = useState('');
       const [status, setStatus] = useState('');
       const timer = useRef(null);
@@ -175,6 +176,7 @@ window.__ModuleLoader__.load({
             setPreview(d.preview || '');
             setPreset(d.preset || '');
             setVersion(d.version || '');
+            if (d.scope) setScope(d.scope);
           }
         } catch (e) {
           setStatus('读取失败');
@@ -316,6 +318,38 @@ window.__ModuleLoader__.load({
             onBlur: (e) => save({ prompt: e.target.value }),
           })
         ),
+
+        (() => {
+          const cwd = scope.cwd || '';
+          const sid = scope.sessionId || '';
+          const short = (k) => (k.length > 46 ? k.slice(0, 20) + '…' + k.slice(-18) : k);
+          return h('div', null,
+            h(Row, {
+              title: '工作区提示词',
+              desc: cwd ? '只对当前工作区（' + short(cwd) + '）的会话生效；打开一次该工作区的对话后出现' : '打开一次该工作区的对话后，这里才能设置',
+              checked: state.workspaceEnabled !== false,
+              onChange: (v) => save({ workspaceEnabled: v }),
+            }, cwd ? h('textarea', {
+              value: (state.workspacePrompts || {})[cwd] || '',
+              placeholder: '例如：这个仓库统一用 TypeScript、提交信息用中文。',
+              style: areaStyle,
+              onChange: (e) => setState((p) => ({ ...p, workspacePrompts: { ...(p.workspacePrompts || {}), [cwd]: e.target.value } })),
+              onBlur: (e) => save({ workspacePrompts: { ...(state.workspacePrompts || {}), [cwd]: e.target.value } }),
+            }) : null),
+            h(Row, {
+              title: '本会话提示词',
+              desc: sid ? '只对当前这个对话生效；编号 ' + sid.slice(0, 12) + '…' : '打开一次对话后出现（按会话编号保存）',
+              checked: state.sessionEnabled !== false,
+              onChange: (v) => save({ sessionEnabled: v }),
+            }, sid ? h('textarea', {
+              value: (state.sessionPrompts || {})[sid] || '',
+              placeholder: '例如：这次只讨论部署，不要改代码。',
+              style: areaStyle,
+              onChange: (e) => setState((p) => ({ ...p, sessionPrompts: { ...(p.sessionPrompts || {}), [sid]: e.target.value } })),
+              onBlur: (e) => save({ sessionPrompts: { ...(state.sessionPrompts || {}), [sid]: e.target.value } }),
+            }) : null)
+          );
+        })(),
 
         h('div', {
           style: {

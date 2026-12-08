@@ -52,7 +52,25 @@ function clip(text, limit) {
   return text.slice(0, Math.max(0, limit - CLIP_SUFFIX.length)) + CLIP_SUFFIX;
 }
 const MAX_PRESETS = 12;
-const EMPTY = { presetZh: false, personaEnabled: false, persona: '', promptEnabled: false, prompt: '', presets: [] };
+const EMPTY = {
+  presetZh: false, personaEnabled: false, persona: '', promptEnabled: false, prompt: '', presets: [],
+  workspaceEnabled: true, workspacePrompts: {}, sessionEnabled: true, sessionPrompts: {},
+};
+const MAX_KEYS = 40;
+/** 最近一次注入时的作用域，设置面板用它确定「当前工作区 / 当前会话」。 */
+const lastScope = { cwd: '', sessionId: '' };
+
+function normalizeMap(raw, maxLen) {
+  const out = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [k, v] of Object.entries(raw)) {
+    if (typeof k !== 'string' || !k || k.length > 300) continue;
+    if (typeof v !== 'string' || !v.trim()) continue;
+    out[k] = v.slice(0, maxLen);
+    if (Object.keys(out).length >= MAX_KEYS) break;
+  }
+  return out;
+}
 
 /** 模板：{ id, name, text }，数量与单条长度都限死，避免状态文件被撑爆。 */
 function normalizePresets(raw) {
@@ -84,6 +102,10 @@ function readState() {
       promptEnabled: v.promptEnabled === true,
       prompt: typeof v.prompt === 'string' ? v.prompt : '',
       presets: normalizePresets(v.presets),
+      workspaceEnabled: v.workspaceEnabled !== false,
+      workspacePrompts: normalizeMap(v.workspacePrompts, MAX_PART_CHARS),
+      sessionEnabled: v.sessionEnabled !== false,
+      sessionPrompts: normalizeMap(v.sessionPrompts, MAX_PART_CHARS),
     };
   } catch {
     return { ...EMPTY };
@@ -135,6 +157,15 @@ export function composePrompt(s, context) {
   if (s.promptEnabled && s.prompt.trim()) {
     parts.push('【全局提示词】\n' + clip(substituteVariables(s.prompt.trim(), context), MAX_PART_CHARS));
   }
+  const scope = (context && context.scope) || {};
+  const cwd = typeof scope.cwd === 'string' ? scope.cwd : '';
+  if (s.workspaceEnabled && cwd && s.workspacePrompts[cwd]) {
+    parts.push('【工作区提示词】\n' + clip(substituteVariables(s.workspacePrompts[cwd], context), MAX_PART_CHARS));
+  }
+  const sid = typeof scope.sessionId === 'string' ? scope.sessionId : '';
+  if (s.sessionEnabled && sid && s.sessionPrompts[sid]) {
+    parts.push('【本会话提示词】\n' + clip(substituteVariables(s.sessionPrompts[sid], context), MAX_PART_CHARS));
+  }
   const joined = parts.join('\n\n');
   return clip(joined, MAX_TOTAL_CHARS);
 }
@@ -154,6 +185,9 @@ export function apply(ctx) {
       interpolate: false,
       text: (context) => {
         // 只在会话首次组装时注入；后续轮次返回空串，避免累积超限
+        const scopeNow = (context && context.scope) || {};
+        if (typeof scopeNow.cwd === 'string' && scopeNow.cwd) lastScope.cwd = scopeNow.cwd;
+        if (typeof scopeNow.sessionId === 'string' && scopeNow.sessionId) lastScope.sessionId = scopeNow.sessionId;
         const times = rememberScope(context && context.scope);
         if (times > 1) return '';
         return composePrompt(readState(), context);
@@ -176,7 +210,8 @@ export function apply(ctx) {
       fetch: async (request) => {
         if (request.method === 'GET') {
           const s = readState();
-          return json({ ok: true, state: s, preview: composePrompt(s, {}), preset: PRESET_ZH, version: VERSION });
+          const scope = { cwd: lastScope.cwd, sessionId: lastScope.sessionId };
+          return json({ ok: true, state: s, scope, preview: composePrompt(s, {}), preset: PRESET_ZH, version: VERSION });
         }
         let body = {};
         try { body = await request.json(); } catch { body = {}; }
@@ -187,8 +222,13 @@ export function apply(ctx) {
         if (body.promptEnabled !== undefined) patch.promptEnabled = !!body.promptEnabled;
         if (body.prompt !== undefined) patch.prompt = String(body.prompt);
         if (body.presets !== undefined) patch.presets = normalizePresets(body.presets);
+        if (body.workspaceEnabled !== undefined) patch.workspaceEnabled = !!body.workspaceEnabled;
+        if (body.workspacePrompts !== undefined) patch.workspacePrompts = normalizeMap(body.workspacePrompts, MAX_PART_CHARS);
+        if (body.sessionEnabled !== undefined) patch.sessionEnabled = !!body.sessionEnabled;
+        if (body.sessionPrompts !== undefined) patch.sessionPrompts = normalizeMap(body.sessionPrompts, MAX_PART_CHARS);
         const next = writeState(patch);
-        return json({ ok: true, state: next, preview: composePrompt(next, {}), preset: PRESET_ZH, version: VERSION });
+        const scope = { cwd: lastScope.cwd, sessionId: lastScope.sessionId };
+        return json({ ok: true, state: next, scope, preview: composePrompt(next, {}), preset: PRESET_ZH, version: VERSION });
       },
     }),
   );
